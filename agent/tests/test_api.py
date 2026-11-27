@@ -22,3 +22,35 @@ def test_device_open_simulator():
     status = client.get("/device")
     assert status.status_code == 200
     assert status.json()["connected"] is True
+
+
+def test_capture_start_stop_status():
+    client = TestClient(create_app())
+    client.post("/device/open", json={"backend": "simulator"})
+    payload = {
+        "channels": [
+            {
+                "id": "A",
+                "kind": "analog",
+                "enabled": True,
+                "range_v": 5.0,
+                "offset_v": 0.0,
+                "scale": 1.0,
+                "attenuation": 1.0,
+            }
+        ],
+        "sample_rate_hz": 0,
+        "capture_size": 64,
+        "trigger": None,
+    }
+    start = client.post("/capture/start", json=payload)
+    assert start.status_code == 200
+    body = start.json()
+    assert body["applied"]["sample_rate_hz"] >= 1.0
+    assert body["warnings"]
+    assert body["state"] == "running"
+    status = client.get("/capture/status")
+    assert status.json()["state"] == "running"
+    stop = client.post("/capture/stop")
+    assert stop.status_code == 200
+    assert stop.json()["state"] == "idle"
