@@ -77,3 +77,5 @@ curl -X POST http://127.0.0.1:8787/device/open \
 docker compose up --build
 # static UI on :8080 — agent still runs on the host for USB
 ```
+
+Compose serves static files only (no API/WebSocket proxy). For a working UI against the agent, use Vite (`npm run dev` in `web/`) which proxies `/device`, `/capture`, `/generator`, and `/ws` to `http://127.0.0.1:8787`.

@@ -1,5 +1,10 @@
 import { useEffect, useRef } from "react";
-import { connectFrames, startCapture, stopCapture } from "../api/client";
+import {
+  connectFrames,
+  getCaptureStatus,
+  startCapture,
+  stopCapture,
+} from "../api/client";
 import { ChannelPanel } from "../components/ChannelPanel";
 import { CursorReadouts } from "../components/CursorReadouts";
 import { GeneratorPanel } from "../components/GeneratorPanel";
@@ -15,16 +20,47 @@ export function ScopePage() {
   const connection = useInstrumentStore((s) => s.connection);
   const warnings = useInstrumentStore((s) => s.warnings);
   const wsRef = useRef<WebSocket | null>(null);
+  const intentionalCloseRef = useRef(false);
 
   useEffect(() => {
     return () => {
+      intentionalCloseRef.current = true;
       wsRef.current?.close();
     };
   }, []);
 
+  function attachFrames() {
+    const prev = wsRef.current;
+    const ws = connectFrames(
+      (f) => patchStore({ frame: f }),
+      async () => {
+        if (intentionalCloseRef.current) return;
+        if (wsRef.current !== ws) return;
+        try {
+          const status = await getCaptureStatus();
+          if (status.state === "error") {
+            patchStore({
+              connection: "error",
+              error: status.error ?? "capture failed",
+            });
+          } else if (status.state === "idle") {
+            patchStore({ connection: "ready" });
+          }
+        } catch {
+          patchStore({ connection: "error", error: "capture stream closed" });
+        }
+      },
+    );
+    wsRef.current = ws;
+    // Close previous after the new socket exists so the agent grace window
+    // sees a subscriber and does not stop capture on re-Run.
+    prev?.close();
+  }
+
   async function run() {
     const { capture } = getStore();
     try {
+      intentionalCloseRef.current = false;
       const result = await startCapture(capture);
       patchStore({
         connection: "capturing",
@@ -32,14 +68,14 @@ export function ScopePage() {
         capture: result.applied,
         error: null,
       });
-      wsRef.current?.close();
-      wsRef.current = connectFrames((f) => patchStore({ frame: f }));
+      attachFrames();
     } catch (e) {
       patchStore({ connection: "error", error: String(e) });
     }
   }
 
   async function stop() {
+    intentionalCloseRef.current = true;
     try {
       await stopCapture();
     } catch {

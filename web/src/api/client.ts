@@ -12,6 +12,12 @@ export async function openDevice(backend: "simulator" | "protocol" = "simulator"
   return res.json();
 }
 
+export async function closeDevice() {
+  const res = await fetch("/device/close", { method: "POST" });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
 export async function startCapture(config: CaptureConfig) {
   const res = await fetch("/capture/start", {
     method: "POST",
@@ -26,6 +32,12 @@ export async function stopCapture() {
   const res = await fetch("/capture/stop", { method: "POST" });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
+}
+
+export async function getCaptureStatus() {
+  const res = await fetch("/capture/status");
+  if (!res.ok) throw new Error(await res.text());
+  return res.json() as Promise<{ state: string; error: string | null }>;
 }
 
 export async function setGenerator(config: GeneratorConfig) {

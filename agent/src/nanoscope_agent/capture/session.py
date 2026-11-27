@@ -29,35 +29,47 @@ class CaptureSession:
     def error(self) -> str | None:
         return self._error
 
+    @property
+    def subscriber_count(self) -> int:
+        return len(self._subscribers)
+
+    async def _configure(self, config: CaptureConfig) -> tuple[CaptureConfig, list[str]]:
+        warnings: list[str] = []
+        if config.sample_rate_hz < MIN_SAMPLE_RATE_HZ:
+            warnings.append(
+                f"sample_rate_hz clamped from {config.sample_rate_hz} to {MIN_SAMPLE_RATE_HZ}"
+            )
+        applied = await self._backend.configure(config)
+        if applied.sample_rate_hz != config.sample_rate_hz and not warnings:
+            warnings.append(
+                f"sample_rate_hz clamped from {config.sample_rate_hz} to {applied.sample_rate_hz}"
+            )
+        if applied.capture_size != config.capture_size:
+            warnings.append(
+                f"capture_size clamped from {config.capture_size} to {applied.capture_size}"
+            )
+        return applied, warnings
+
     async def start(self, config: CaptureConfig) -> tuple[CaptureConfig, list[str]]:
         async with self._lock:
             if self._state == "running":
                 await self._stop_unlocked()
-            warnings: list[str] = []
-            if config.sample_rate_hz < MIN_SAMPLE_RATE_HZ:
-                warnings.append(
-                    f"sample_rate_hz clamped from {config.sample_rate_hz} to {MIN_SAMPLE_RATE_HZ}"
-                )
-            applied = await self._backend.configure(config)
-            if applied.sample_rate_hz != config.sample_rate_hz and not warnings:
-                warnings.append(
-                    f"sample_rate_hz clamped from {config.sample_rate_hz} to {applied.sample_rate_hz}"
-                )
-            if applied.capture_size != config.capture_size:
-                warnings.append(
-                    f"capture_size clamped from {config.capture_size} to {applied.capture_size}"
-                )
+            applied, warnings = await self._configure(config)
             self._error = None
             self._state = "running"
             self._task = asyncio.create_task(self._run_loop())
             return applied, warnings
 
     async def single(self, config: CaptureConfig) -> tuple[CaptureConfig, list[str], Frame]:
-        applied, warnings = await self.start(config)
-        frame = await self._backend.capture_frame()
-        await self._publish(frame)
-        await self.stop()
-        return applied, warnings, frame
+        """One-shot capture without starting the continuous run loop."""
+        async with self._lock:
+            if self._state == "running":
+                await self._stop_unlocked()
+            applied, warnings = await self._configure(config)
+            self._error = None
+            frame = await self._backend.capture_frame()
+            self._state = "idle"
+            return applied, warnings, frame
 
     async def stop(self) -> None:
         async with self._lock:

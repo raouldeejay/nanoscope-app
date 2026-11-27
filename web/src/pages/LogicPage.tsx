@@ -1,5 +1,10 @@
 import { useEffect, useRef } from "react";
-import { connectFrames, startCapture, stopCapture } from "../api/client";
+import {
+  connectFrames,
+  getCaptureStatus,
+  startCapture,
+  stopCapture,
+} from "../api/client";
 import { ChannelPanel } from "../components/ChannelPanel";
 import { GeneratorPanel } from "../components/GeneratorPanel";
 import { LogicLanes } from "../components/LogicLanes";
@@ -10,12 +15,45 @@ export function LogicPage() {
   const frame = useInstrumentStore((s) => s.frame);
   const connection = useInstrumentStore((s) => s.connection);
   const wsRef = useRef<WebSocket | null>(null);
+  const intentionalCloseRef = useRef(false);
 
-  useEffect(() => () => wsRef.current?.close(), []);
+  useEffect(() => {
+    return () => {
+      intentionalCloseRef.current = true;
+      wsRef.current?.close();
+    };
+  }, []);
+
+  function attachFrames() {
+    const prev = wsRef.current;
+    const ws = connectFrames(
+      (f) => patchStore({ frame: f }),
+      async () => {
+        if (intentionalCloseRef.current) return;
+        if (wsRef.current !== ws) return;
+        try {
+          const status = await getCaptureStatus();
+          if (status.state === "error") {
+            patchStore({
+              connection: "error",
+              error: status.error ?? "capture failed",
+            });
+          } else if (status.state === "idle") {
+            patchStore({ connection: "ready" });
+          }
+        } catch {
+          patchStore({ connection: "error", error: "capture stream closed" });
+        }
+      },
+    );
+    wsRef.current = ws;
+    prev?.close();
+  }
 
   async function run() {
     const { capture } = getStore();
     try {
+      intentionalCloseRef.current = false;
       const result = await startCapture(capture);
       patchStore({
         connection: "capturing",
@@ -23,14 +61,14 @@ export function LogicPage() {
         capture: result.applied,
         error: null,
       });
-      wsRef.current?.close();
-      wsRef.current = connectFrames((f) => patchStore({ frame: f }));
+      attachFrames();
     } catch (e) {
       patchStore({ connection: "error", error: String(e) });
     }
   }
 
   async function stop() {
+    intentionalCloseRef.current = true;
     try {
       await stopCapture();
     } catch {

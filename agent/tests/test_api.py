@@ -54,3 +54,13 @@ def test_capture_start_stop_status():
     stop = client.post("/capture/stop")
     assert stop.status_code == 200
     assert stop.json()["state"] == "idle"
+
+
+def test_device_close_releases_backend():
+    client = TestClient(create_app())
+    assert client.post("/device/open", json={"backend": "simulator"}).status_code == 200
+    assert client.get("/device").json()["connected"] is True
+    closed = client.post("/device/close")
+    assert closed.status_code == 200
+    assert closed.json()["connected"] is False
+    assert client.get("/device").json()["connected"] is False

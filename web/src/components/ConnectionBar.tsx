@@ -1,5 +1,5 @@
-import { openDevice, stopCapture } from "../api/client";
-import { getStore, patchStore, useInstrumentStore } from "../state/instrumentStore";
+import { closeDevice, openDevice } from "../api/client";
+import { patchStore, useInstrumentStore } from "../state/instrumentStore";
 
 export function ConnectionBar() {
   const connection = useInstrumentStore((s) => s.connection);
@@ -18,11 +18,16 @@ export function ConnectionBar() {
 
   async function disconnect() {
     try {
-      if (getStore().connection === "capturing") await stopCapture();
+      await closeDevice();
     } catch {
       /* ignore */
     }
-    patchStore({ connection: "disconnected", deviceName: null, frame: null });
+    patchStore({
+      connection: "disconnected",
+      deviceName: null,
+      frame: null,
+      error: null,
+    });
   }
 
   return (
