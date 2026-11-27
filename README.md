@@ -22,9 +22,9 @@ USB risk stays on the host that runs the agent (needs the FTDI device). The agen
 Or manually:
 
 ```bash
-# Agent — reproducible lockfile
+# Agent — reproducible lockfile (uv.lock committed)
 cd agent
-uv sync --extra dev
+uv sync --extra dev --no-editable
 uv run pytest
 uv run nanoscope-agent          # http://127.0.0.1:8787
 

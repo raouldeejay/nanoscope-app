@@ -1,3 +1,0 @@
-[console_scripts]
-nanoscope-agent = nanoscope_agent.main:main
-nanoscope-spike = nanoscope_agent.scripts.spike_identify:main

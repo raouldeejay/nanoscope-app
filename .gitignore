@@ -3,6 +3,9 @@ __pycache__/
 *.pyc
 .venv/
 agent/.venv/
+agent/build/
+agent/dist/
+agent/**/*.egg-info/
 web/node_modules/
 web/dist/
 *.tsbuildinfo
