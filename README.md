@@ -1,46 +1,52 @@
 # Nanoscope
 
-Modern web UI + host agent for the BitScope Nano (BS10). Protocol-first on macOS; BitLib optional on Linux.
+Modern web UI + host agent for the BitScope Nano (BS10).
 
-## Quick start (simulator)
+## What “library” means here
+
+| Piece | In this repo? | Notes |
+|-------|---------------|--------|
+| **nanoscope-agent** | Yes — installable Python package (`agent/`) | Protocol driver + FastAPI. Uses **PyPI** deps only (`fastapi`, `pyserial`, …). |
+| **nanoscope-web** | Yes — npm package (`web/`) | React UI. Locked via `package-lock.json`. |
+| **BitLib (vendor)** | **Not required** | Old BitScope C library. Missing/unreliable on modern macOS. Optional later on Linux only. |
+| **Host system Python/Node** | Untouched | Everything installs into `agent/.venv` and `web/node_modules`. |
+
+USB risk stays on the host that runs the agent (needs the FTDI device). The agent listens on **`127.0.0.1` only** by default. Docker is used for the **UI image**, not for USB.
+
+## Portable bootstrap (any Mac/Linux with Python 3.11+ and Node 20+)
 
 ```bash
-# Agent
+./scripts/bootstrap.sh
+```
+
+Or manually:
+
+```bash
+# Agent — reproducible lockfile
 cd agent
-uv venv --python 3.13 .venv
-uv pip install -e ".[dev]"
-.venv/bin/nanoscope-agent
-# listens on http://127.0.0.1:8787
+uv sync --extra dev
+uv run pytest
+uv run nanoscope-agent          # http://127.0.0.1:8787
+
+# UI
+cd ../web
+npm ci
+npm run dev                     # http://127.0.0.1:5173 — Simulator → Run
 ```
 
-Open a device in simulator mode:
+## Hardware (protocol backend)
 
-```bash
-curl -X POST http://127.0.0.1:8787/device/open -H 'content-type: application/json' -d '{"backend":"simulator"}'
-curl http://127.0.0.1:8787/health
-```
-
-## Web UI (Scope MVP)
-
-```bash
-# Terminal 1 — agent (simulator)
-cd agent && .venv/bin/nanoscope-agent
-
-# Terminal 2 — UI
-cd web && npm install && npm run dev
-# open http://127.0.0.1:5173 — click Simulator, then Run
-```
-
-## Protocol backend (hardware)
-
-Close other BitScope software first. Plug in the Nano, then:
+1. Close other BitScope apps.
+2. Prefer **direct USB** first (hubs often fail to enumerate FTDI).
+3. Then:
 
 ```bash
 cd agent
-PYTHONPATH=src .venv/bin/python scripts/spike_identify.py
+uv run nanoscope-spike
+# or: uv run python scripts/spike_identify.py
 ```
 
-Or via API after starting the agent:
+API:
 
 ```bash
 curl -X POST http://127.0.0.1:8787/device/open \
@@ -48,10 +54,9 @@ curl -X POST http://127.0.0.1:8787/device/open \
   -d '{"backend":"protocol"}'
 ```
 
-Docker (static UI only; agent still on host):
+## Docker (UI only)
 
 ```bash
 docker compose up --build
-# UI at http://127.0.0.1:8080 — point API via Vite proxy in dev;
-# for compose-only, run agent on host and use a reverse proxy or browser on same machine with CORS later.
+# static UI on :8080 — agent still runs on the host for USB
 ```
