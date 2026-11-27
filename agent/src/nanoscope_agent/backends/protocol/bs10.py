@@ -211,10 +211,17 @@ class ProtocolBackend:
         return Frame(t0=time.time(), dt=dt, channels=channels)
 
     async def set_generator(self, config: GeneratorConfig) -> GeneratorConfig:
-        # Wired in Task 6 once registers are confirmed on hardware.
+        """BS10 VSR generator over raw protocol is not fully mapped yet.
+
+        Disabled state is accepted so the UI can turn generation off safely.
+        Enabling raises NotImplementedError → API reports supported=false.
+        """
         self._generator = config
         if config.enabled:
-            raise NotImplementedError("BS10 generator via protocol not mapped yet")
+            raise NotImplementedError(
+                "BS10 waveform generator via protocol not mapped yet; "
+                "use simulator or loop WavePort after a future update"
+            )
         return self._generator
 
     async def get_status(self) -> DeviceStatus:

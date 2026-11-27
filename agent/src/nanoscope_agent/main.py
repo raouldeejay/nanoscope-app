@@ -11,6 +11,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Nanoscope Agent", version="0.1.0")
     app.state.backend = None
     app.state.session = None
+    app.state.generator = None
     app.include_router(rest_router)
     app.include_router(ws_router)
     return app

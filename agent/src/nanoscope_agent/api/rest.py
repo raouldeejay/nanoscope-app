@@ -5,11 +5,13 @@ from pydantic import BaseModel
 
 from nanoscope_agent.backends.simulator import SimulatorBackend
 from nanoscope_agent.capture.session import CaptureSession
+from nanoscope_agent.generator.controller import GeneratorController
 from nanoscope_agent.models import (
     CaptureConfig,
     DeviceInfo,
     DeviceStatus,
     Frame,
+    GeneratorConfig,
     HealthResponse,
     OpenDeviceRequest,
 )
@@ -39,6 +41,12 @@ class CaptureSingleResponse(BaseModel):
     frame: Frame
 
 
+class GeneratorResponse(BaseModel):
+    applied: GeneratorConfig
+    supported: bool
+    message: str | None = None
+
+
 @router.get("/health", response_model=HealthResponse)
 async def health() -> HealthResponse:
     return HealthResponse(ok=True)
@@ -61,6 +69,7 @@ async def device_open(body: OpenDeviceRequest, request: Request) -> DeviceInfo:
         await state.backend.close()
         state.backend = None
         state.session = None
+        state.generator = None
 
     if body.backend == "simulator":
         backend = SimulatorBackend()
@@ -86,6 +95,7 @@ async def device_open(body: OpenDeviceRequest, request: Request) -> DeviceInfo:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     state.backend = backend
     state.session = CaptureSession(backend)
+    state.generator = GeneratorController(backend)
     return info
 
 
@@ -98,6 +108,7 @@ async def device_close(request: Request) -> DeviceStatus:
         await state.backend.close()
         state.backend = None
         state.session = None
+        state.generator = None
     return DeviceStatus(connected=False)
 
 
@@ -135,3 +146,24 @@ async def capture_single(config: CaptureConfig, request: Request) -> CaptureSing
 async def capture_status(request: Request) -> CaptureStatusResponse:
     session = _require_session(request)
     return CaptureStatusResponse(state=session.state, error=session.error)
+
+
+@router.post("/generator", response_model=GeneratorResponse)
+async def set_generator(config: GeneratorConfig, request: Request) -> GeneratorResponse:
+    state = _state(request)
+    if state.generator is None:
+        raise HTTPException(status_code=400, detail="device not open")
+    applied, supported = await state.generator.apply(config)
+    message = None if supported else "waveform generator not supported on this backend yet"
+    return GeneratorResponse(applied=applied, supported=supported, message=message)
+
+
+@router.get("/generator", response_model=GeneratorResponse)
+async def get_generator(request: Request) -> GeneratorResponse:
+    state = _state(request)
+    if state.generator is None:
+        raise HTTPException(status_code=400, detail="device not open")
+    return GeneratorResponse(
+        applied=state.generator.config,
+        supported=state.generator.supported,
+    )

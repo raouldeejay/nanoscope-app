@@ -39,3 +39,12 @@ export interface DeviceInfo {
   name: string;
   backend: string;
 }
+
+export interface GeneratorConfig {
+  enabled: boolean;
+  wave: "sine" | "ramp" | "step" | "exponent";
+  frequency_hz: number;
+  amplitude_v: number;
+  offset_v: number;
+  symmetry: number;
+}

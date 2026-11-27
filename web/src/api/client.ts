@@ -1,4 +1,4 @@
-import type { CaptureConfig, DeviceInfo, Frame } from "./types";
+import type { CaptureConfig, DeviceInfo, Frame, GeneratorConfig } from "./types";
 
 const jsonHeaders = { "content-type": "application/json" };
 
@@ -26,6 +26,20 @@ export async function stopCapture() {
   const res = await fetch("/capture/stop", { method: "POST" });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
+}
+
+export async function setGenerator(config: GeneratorConfig) {
+  const res = await fetch("/generator", {
+    method: "POST",
+    headers: jsonHeaders,
+    body: JSON.stringify(config),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json() as Promise<{
+    applied: GeneratorConfig;
+    supported: boolean;
+    message: string | null;
+  }>;
 }
 
 export function connectFrames(onFrame: (frame: Frame) => void, onClose?: () => void): WebSocket {

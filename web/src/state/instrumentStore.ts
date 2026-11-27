@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { CaptureConfig, Frame } from "../api/types";
+import type { CaptureConfig, Frame, GeneratorConfig } from "../api/types";
 
 export type Instrument = "scope" | "logic" | "wave";
 export type ConnState = "disconnected" | "connecting" | "ready" | "capturing" | "error";
@@ -13,6 +13,9 @@ interface Store {
   capture: CaptureConfig;
   voltsPerDiv: number;
   warnings: string[];
+  generator: GeneratorConfig;
+  generatorSupported: boolean | null;
+  generatorMessage: string | null;
 }
 
 const listeners = new Set<() => void>();
@@ -25,6 +28,16 @@ let state: Store = {
   frame: null,
   voltsPerDiv: 1,
   warnings: [],
+  generator: {
+    enabled: false,
+    wave: "sine",
+    frequency_hz: 1000,
+    amplitude_v: 1,
+    offset_v: 0,
+    symmetry: 0.5,
+  },
+  generatorSupported: null,
+  generatorMessage: null,
   capture: {
     channels: [
       {
