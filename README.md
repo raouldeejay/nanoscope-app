@@ -13,7 +13,7 @@ Modern web UI + host agent for the BitScope Nano (BS10).
 
 USB risk stays on the host that runs the agent (needs the FTDI device). The agent listens on **`127.0.0.1` only** by default. Docker is used for the **UI image**, not for USB.
 
-## Portable bootstrap (any Mac/Linux with Python 3.11+ and Node 20+)
+## Portable bootstrap
 
 ```bash
 ./scripts/bootstrap.sh
@@ -31,19 +31,29 @@ uv run nanoscope-agent          # http://127.0.0.1:8787
 # UI
 cd ../web
 npm ci
-npm run dev                     # http://127.0.0.1:5173 — Simulator → Run
+npm run dev                     # http://127.0.0.1:5173
 ```
+
+In the UI: **Simulator** for demo, or **Nano USB** when the FT245R is plugged in.
+
+## Platform notes
+
+| Platform | Status |
+|----------|--------|
+| **macOS Intel** | Primary. Verified protocol identify + analog capture on FT245R (`/dev/cu.usbserial-*`). |
+| **Linux Debian / Raspberry Pi** | Same agent + browser. Install via `uv sync` / `npm ci`. FTDI appears as `/dev/ttyUSB*`. |
+| **Pi Zero W (armhf)** | Supported by design (native agent, prebuilt UI, optional remote browser). Not a v1 must-pass. No Docker on-device. |
+| **Windows / WSL** | Last. Prefer WSL2 with USB/IP or native Python + browser. Docs only for v1. |
 
 ## Hardware (protocol backend)
 
-1. Close other BitScope apps.
-2. Prefer **direct USB** first (hubs often fail to enumerate FTDI).
-3. Then:
+1. Close other BitScope apps (busy port → HTTP 409).
+2. Prefer a working USB path (hubs can fail to enumerate; FT245R must show in System Report).
+3. Spike:
 
 ```bash
 cd agent
 uv run nanoscope-spike
-# or: uv run python scripts/spike_identify.py
 ```
 
 API:
@@ -53,6 +63,13 @@ curl -X POST http://127.0.0.1:8787/device/open \
   -H 'content-type: application/json' \
   -d '{"backend":"protocol"}'
 ```
+
+### Behaviour notes
+
+- Unplug mid-capture → agent capture errors; UI shows error / reconnect.
+- Busy serial port → clear busy error on open.
+- Browser refresh while capturing → last WebSocket disconnect stops capture (v1).
+- Wave generator: fully concurrent on **simulator**; protocol hardware mapping still reports `supported: false` when enabling (Scope/Logic keep working).
 
 ## Docker (UI only)
 

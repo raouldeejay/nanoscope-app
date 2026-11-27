@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { CaptureConfig, Frame, GeneratorConfig } from "../api/types";
+import type { CursorState } from "../measurements";
 
 export type Instrument = "scope" | "logic" | "wave";
 export type ConnState = "disconnected" | "connecting" | "ready" | "capturing" | "error";
@@ -16,6 +17,7 @@ interface Store {
   generator: GeneratorConfig;
   generatorSupported: boolean | null;
   generatorMessage: string | null;
+  cursors: CursorState;
 }
 
 const listeners = new Set<() => void>();
@@ -38,6 +40,7 @@ let state: Store = {
   },
   generatorSupported: null,
   generatorMessage: null,
+  cursors: { t1: 0.2, t2: 0.7, v1: -1, v2: 1 },
   capture: {
     channels: [
       {

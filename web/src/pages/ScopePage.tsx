@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { connectFrames, startCapture, stopCapture } from "../api/client";
 import { ChannelPanel } from "../components/ChannelPanel";
+import { CursorReadouts } from "../components/CursorReadouts";
 import { GeneratorPanel } from "../components/GeneratorPanel";
 import { LogicLanes } from "../components/LogicLanes";
 import { TimebasePanel } from "../components/TimebasePanel";
@@ -70,6 +71,7 @@ export function ScopePage() {
         <ChannelPanel />
         <TimebasePanel />
         <TriggerPanel />
+        <CursorReadouts frame={frame} />
         <GeneratorPanel compact />
       </aside>
     </div>

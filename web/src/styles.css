@@ -175,6 +175,19 @@ main {
   font-size: 0.8rem;
 }
 
+.readouts {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.readouts strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .side {
   display: flex;
   flex-direction: column;

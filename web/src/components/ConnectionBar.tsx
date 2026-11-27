@@ -6,10 +6,10 @@ export function ConnectionBar() {
   const deviceName = useInstrumentStore((s) => s.deviceName);
   const error = useInstrumentStore((s) => s.error);
 
-  async function connectSim() {
+  async function connect(backend: "simulator" | "protocol") {
     patchStore({ connection: "connecting", error: null });
     try {
-      const info = await openDevice("simulator");
+      const info = await openDevice(backend);
       patchStore({ connection: "ready", deviceName: info.name });
     } catch (e) {
       patchStore({ connection: "error", error: String(e) });
@@ -37,8 +37,11 @@ export function ConnectionBar() {
         {deviceName ? ` · ${deviceName}` : ""}
       </div>
       <div className="conn-actions">
-        <button type="button" onClick={connectSim} disabled={connection === "connecting"}>
+        <button type="button" onClick={() => connect("simulator")} disabled={connection === "connecting"}>
           Simulator
+        </button>
+        <button type="button" onClick={() => connect("protocol")} disabled={connection === "connecting"}>
+          Nano USB
         </button>
         <button type="button" onClick={disconnect} disabled={connection === "disconnected"}>
           Disconnect
