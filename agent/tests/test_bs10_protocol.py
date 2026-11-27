@@ -5,11 +5,19 @@ from nanoscope_agent.models import CaptureConfig, ChannelConfig
 class FakeLink:
     def __init__(self) -> None:
         self.written: list[bytes] = []
-        self._cr_replies = [b"01", b"00000010", b"00001000"]
+        # After '?': empty line then revision (matches real BS10: ?\rBS000501\r)
+        self._cr_replies = [b"", b"BS000501", b"01", b"00000010", b"00001000"]
         self._cr_i = 0
+        self.reset_calls = 0
 
     def close(self) -> None:
         pass
+
+    def reset(self) -> None:
+        self.reset_calls += 1
+
+    def drain(self) -> bytes:
+        return b""
 
     def transact(self, cmd: bytes) -> bytes:
         self.written.append(cmd)
@@ -22,8 +30,20 @@ class FakeLink:
             return rep
         return b"0"
 
+    def read_replies(self, count: int) -> list[bytes]:
+        return [self.read_until_cr() for _ in range(count)]
+
     def read_exact(self, n: int) -> bytes:
         return bytes([(i * 17) % 256 for i in range(n)])
+
+
+async def test_protocol_open_reads_revision_after_empty_reply():
+    link = FakeLink()
+    backend = ProtocolBackend(link=link)
+    info = await backend.open()
+    assert link.reset_calls == 1
+    assert "BS000501" in info.name
+    assert b"?" in link.written
 
 
 async def test_protocol_open_and_analog_capture():

@@ -51,6 +51,25 @@ class SerialLink:
         if self._port and self._port.is_open:
             self._port.close()
 
+    def drain(self) -> bytes:
+        waiting = self._port.in_waiting
+        return self._port.read(waiting) if waiting else b""
+
+    def reset(self) -> None:
+        """BitScope VM reset: send '!' and read until a trailing '!'."""
+        self.drain()
+        self.write(b"!")
+        buf = bytearray()
+        # Allow a couple of seconds of junk before the final ack.
+        for _ in range(400):
+            chunk = self._port.read(256)
+            if chunk:
+                buf.extend(chunk)
+                if buf.endswith(b"!"):
+                    self.drain()
+                    return
+        raise TimeoutError("timeout waiting for BitScope reset ack '!'")
+
     def write(self, data: bytes) -> None:
         self._port.write(data)
         self._port.flush()
@@ -79,3 +98,6 @@ class SerialLink:
                 break
             buf.extend(b)
         return bytes(buf)
+
+    def read_replies(self, count: int) -> list[bytes]:
+        return [self.read_until_cr() for _ in range(count)]
