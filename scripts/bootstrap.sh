@@ -6,14 +6,16 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 echo "== agent (uv / pip, local .venv) =="
 cd "$ROOT/agent"
 if command -v uv >/dev/null 2>&1; then
-  uv sync --extra dev
+  # Wheel install into project .venv (not system). --no-editable avoids fragile
+  # editable .pth behaviour on some paths (e.g. cloud-synced directories).
+  uv sync --extra dev --no-editable
   uv run pytest -q
 else
   python3 -m venv .venv
   # shellcheck disable=SC1091
   source .venv/bin/activate
   pip install -U pip
-  pip install -e ".[dev]"
+  pip install ".[dev]"
   pytest -q
 fi
 

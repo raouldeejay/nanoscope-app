@@ -23,23 +23,11 @@ nanoscope-agent = "nanoscope_agent.main:main"
 nanoscope-spike = "nanoscope_agent.scripts.spike_identify:main"
 
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/nanoscope_agent"]
-
-[tool.hatch.build.targets.wheel.sources]
-"src/nanoscope_agent" = "nanoscope_agent"
-
-[tool.hatch.build.targets.sdist]
-include = [
-  "/src",
-  "/tests",
-  "/scripts",
-  "/pyproject.toml",
-  "/README.md",
-]
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.uv]
 package = true
@@ -48,3 +36,4 @@ package = true
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+pythonpath = ["src"]

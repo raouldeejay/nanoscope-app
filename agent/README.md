@@ -8,12 +8,14 @@ Installable Python package that talks to a BitScope Nano over USB serial
 Uses a project-local `.venv` only — nothing is installed into the system Python.
 
 ```bash
-# from repo root, or from this directory
+# from this directory
 cd agent
-uv sync --extra dev          # creates .venv + installs this package editable
+# --no-editable installs a real wheel into .venv (more reliable than editable
+# .pth links on some hosts / cloud-synced paths). Re-run after code changes.
+uv sync --extra dev --no-editable
 uv run nanoscope-agent       # http://127.0.0.1:8787
 uv run pytest
-uv run python scripts/spike_identify.py
+uv run nanoscope-spike
 ```
 
 Without `uv`:
@@ -21,7 +23,7 @@ Without `uv`:
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate    # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+pip install ".[dev]"         # or: pip install -e ".[dev]" for live edits
 nanoscope-agent
 ```
 
