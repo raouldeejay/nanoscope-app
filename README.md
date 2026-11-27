@@ -20,4 +20,21 @@ curl -X POST http://127.0.0.1:8787/device/open -H 'content-type: application/jso
 curl http://127.0.0.1:8787/health
 ```
 
-Hardware (protocol backend) and the web UI land in later tasks.
+## Web UI (Scope MVP)
+
+```bash
+# Terminal 1 — agent (simulator)
+cd agent && .venv/bin/nanoscope-agent
+
+# Terminal 2 — UI
+cd web && npm install && npm run dev
+# open http://127.0.0.1:5173 — click Simulator, then Run
+```
+
+Docker (static UI only; agent still on host):
+
+```bash
+docker compose up --build
+# UI at http://127.0.0.1:8080 — point API via Vite proxy in dev;
+# for compose-only, run agent on host and use a reverse proxy or browser on same machine with CORS later.
+```
