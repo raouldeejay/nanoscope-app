@@ -65,14 +65,25 @@ async def device_open(body: OpenDeviceRequest, request: Request) -> DeviceInfo:
     if body.backend == "simulator":
         backend = SimulatorBackend()
     elif body.backend == "protocol":
-        raise HTTPException(
-            status_code=501,
-            detail="protocol backend not implemented yet",
-        )
+        from nanoscope_agent.backends.protocol.bs10 import ProtocolBackend
+
+        backend = ProtocolBackend(port=body.port)
     else:
         raise HTTPException(status_code=400, detail=f"unknown backend: {body.backend}")
 
-    info = await backend.open()
+    try:
+        info = await backend.open()
+    except Exception as exc:
+        from nanoscope_agent.backends.protocol.serial_link import (
+            DeviceBusyError,
+            DeviceOpenError,
+        )
+
+        if isinstance(exc, DeviceBusyError):
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if isinstance(exc, DeviceOpenError):
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     state.backend = backend
     state.session = CaptureSession(backend)
     return info

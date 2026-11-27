@@ -31,6 +31,23 @@ cd web && npm install && npm run dev
 # open http://127.0.0.1:5173 — click Simulator, then Run
 ```
 
+## Protocol backend (hardware)
+
+Close other BitScope software first. Plug in the Nano, then:
+
+```bash
+cd agent
+PYTHONPATH=src .venv/bin/python scripts/spike_identify.py
+```
+
+Or via API after starting the agent:
+
+```bash
+curl -X POST http://127.0.0.1:8787/device/open \
+  -H 'content-type: application/json' \
+  -d '{"backend":"protocol"}'
+```
+
 Docker (static UI only; agent still on host):
 
 ```bash
