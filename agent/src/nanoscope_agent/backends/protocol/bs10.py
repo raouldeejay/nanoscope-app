@@ -30,11 +30,16 @@ REG_CLOCK_TICKS = 0x2E  # U16
 REG_BUFFER_MODE = 0x31  # U8
 REG_DUMP_CHAN = 0x30  # U8
 REG_ANALOG_ENABLE = 0x37  # U8
+REG_DIGITAL_ENABLE = 0x38  # U8
 
-# TraceMode.AnalogFast — single analog, 8-bit path (ScopeThing enum value 4).
+# ScopeThing TraceMode / BufferMode values.
 TRACE_MODE_ANALOG_FAST = 4
+TRACE_MODE_MIXED_FAST = 5
+TRACE_MODE_LOGIC_FAST = 15
 BUFFER_MODE_SINGLE = 0
+BUFFER_MODE_DUAL = 2
 DUMP_MODE_RAW = 0
+DUMP_CHAN_LOGIC = 128
 
 # Master clock ~40 MHz on BitScope pocket devices (ScopeThing / docs).
 PRIMARY_CLOCK_HZ = 40_000_000.0
@@ -119,10 +124,10 @@ class ProtocolBackend:
             raise RuntimeError("device not configured")
         cfg = self._config
         enabled_analog = [c for c in cfg.channels if c.enabled and c.kind == "analog"]
-        if not enabled_analog:
-            raise RuntimeError("no analog channels enabled (logic-only in later task)")
+        enabled_logic = [c for c in cfg.channels if c.enabled and c.kind == "logic"]
+        if not enabled_analog and not enabled_logic:
+            raise RuntimeError("no channels enabled")
 
-        # Choose ticks so Fs ~= PRIMARY / ticks (scale=1).
         ticks = max(1, int(round(PRIMARY_CLOCK_HZ / cfg.sample_rate_hz)))
         actual_rate = PRIMARY_CLOCK_HZ / ticks
         dt = 1.0 / actual_rate
@@ -135,20 +140,34 @@ class ProtocolBackend:
             elif ch.id.upper() == "B":
                 analog_enable |= 0x02
 
-        self._store(REG_TRACE_MODE, TRACE_MODE_ANALOG_FAST)
-        self._store(REG_BUFFER_MODE, BUFFER_MODE_SINGLE)
+        logic_enable = 0
+        for ch in enabled_logic:
+            if ch.id.upper().startswith("D") and ch.id[1:].isdigit():
+                bit = int(ch.id[1:])
+                if 0 <= bit <= 7:
+                    logic_enable |= 1 << bit
+
+        if enabled_analog and enabled_logic:
+            trace_mode, buffer_mode = TRACE_MODE_MIXED_FAST, BUFFER_MODE_DUAL
+        elif enabled_logic:
+            trace_mode, buffer_mode = TRACE_MODE_LOGIC_FAST, BUFFER_MODE_SINGLE
+        else:
+            trace_mode, buffer_mode = TRACE_MODE_ANALOG_FAST, BUFFER_MODE_SINGLE
+
+        self._store(REG_TRACE_MODE, trace_mode)
+        self._store(REG_BUFFER_MODE, buffer_mode)
         self._store(REG_CLOCK_SCALE, 1, width=2)
         self._store(REG_CLOCK_TICKS, ticks, width=2)
         self._store(REG_TRACE_INTRO, 0, width=2)
         self._store(REG_TRACE_OUTRO, n, width=2)
         self._store(REG_ANALOG_ENABLE, analog_enable)
+        self._store(REG_DIGITAL_ENABLE, logic_enable)
         self._store(REG_SAMPLE_ADDRESS, 0, width=3)
 
-        self._link.transact(b">")  # program spock
-        self._link.transact(b"U")  # configure hardware
-        self._link.transact(b"D")  # triggered/forced trace
+        self._link.transact(b">")
+        self._link.transact(b"U")
+        self._link.transact(b"D")
 
-        # Replies: status code, timestamp, then sample address (hex, CR-terminated).
         try:
             _status = self._link.read_until_cr()
             _timestamp = self._link.read_until_cr()
@@ -159,19 +178,35 @@ class ProtocolBackend:
         self._link.drain()
 
         channels: list[ChannelSamples] = []
+        start = (address - n) % (1 << 24)
+
         for dump_i, ch in enumerate(enabled_analog):
-            start = (address - n) % (1 << 24)
             self._store(REG_SAMPLE_ADDRESS, start, width=3)
             self._store(REG_DUMP_MODE, DUMP_MODE_RAW)
             self._store(REG_DUMP_CHAN, dump_i)
             self._store(REG_DUMP_COUNT, n, width=2)
             self._store(REG_DUMP_REPEAT, 1, width=2)
             self._link.transact(b">")
-            self._link.transact(b"A")  # analog dump binary
+            self._link.transact(b"A")
             raw = self._link.read_exact(n)
             span = ch.range_v or 5.0
             samples = [((b / 255.0) - 0.5) * 2 * span * ch.attenuation for b in raw]
             channels.append(ChannelSamples(id=ch.id, kind="analog", samples=samples))
+
+        if enabled_logic:
+            self._store(REG_SAMPLE_ADDRESS, start, width=3)
+            self._store(REG_DUMP_MODE, DUMP_MODE_RAW)
+            self._store(REG_DUMP_CHAN, DUMP_CHAN_LOGIC)
+            self._store(REG_DUMP_COUNT, n, width=2)
+            self._store(REG_DUMP_REPEAT, 1, width=2)
+            self._link.transact(b">")
+            self._link.transact(b"A")
+            raw = self._link.read_exact(n)
+            for ch in enabled_logic:
+                bit = int(ch.id[1:])
+                mask = 1 << bit
+                bits = [1 if (b & mask) else 0 for b in raw]
+                channels.append(ChannelSamples(id=ch.id, kind="logic", samples=bits))
 
         return Frame(t0=time.time(), dt=dt, channels=channels)
 

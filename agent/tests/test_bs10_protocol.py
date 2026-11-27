@@ -78,3 +78,52 @@ async def test_protocol_open_and_analog_capture():
     assert len(frame.channels[0].samples) == 64
     assert b"D" in link.written
     assert b"A" in link.written
+
+
+async def test_protocol_mixed_includes_logic():
+    link = FakeLink()
+    # Extra binary dump for logic after analog.
+    link.read_exact = lambda n: bytes([(i * 17) % 256 for i in range(n)])  # type: ignore[method-assign]
+    backend = ProtocolBackend(link=link)
+    await backend.open()
+    await backend.configure(
+        CaptureConfig(
+            channels=[
+                ChannelConfig(
+                    id="A",
+                    kind="analog",
+                    enabled=True,
+                    range_v=5.0,
+                    offset_v=0.0,
+                    scale=1.0,
+                    attenuation=1.0,
+                ),
+                ChannelConfig(
+                    id="D0",
+                    kind="logic",
+                    enabled=True,
+                    range_v=None,
+                    offset_v=0.0,
+                    scale=1.0,
+                    attenuation=1.0,
+                ),
+                ChannelConfig(
+                    id="D1",
+                    kind="logic",
+                    enabled=True,
+                    range_v=None,
+                    offset_v=0.0,
+                    scale=1.0,
+                    attenuation=1.0,
+                ),
+            ],
+            sample_rate_hz=1e6,
+            capture_size=32,
+            trigger=None,
+        )
+    )
+    frame = await backend.capture_frame()
+    ids = {c.id: c for c in frame.channels}
+    assert "A" in ids and ids["A"].kind == "analog"
+    assert "D0" in ids and ids["D0"].kind == "logic"
+    assert "D1" in ids and all(s in (0, 1) for s in ids["D1"].samples)

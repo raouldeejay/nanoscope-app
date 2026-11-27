@@ -1,5 +1,6 @@
 import { ConnectionBar } from "./components/ConnectionBar";
 import { InstrumentTabs } from "./components/InstrumentTabs";
+import { LogicPage } from "./pages/LogicPage";
 import { ScopePage } from "./pages/ScopePage";
 import { useInstrumentStore } from "./state/instrumentStore";
 
@@ -12,9 +13,7 @@ export function App() {
       <InstrumentTabs />
       <main>
         {instrument === "scope" ? <ScopePage /> : null}
-        {instrument === "logic" ? (
-          <p className="placeholder">Logic instrument — coming next.</p>
-        ) : null}
+        {instrument === "logic" ? <LogicPage /> : null}
         {instrument === "wave" ? (
           <p className="placeholder">Wave generator — coming next.</p>
         ) : null}

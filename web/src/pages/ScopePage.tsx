@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { connectFrames, startCapture, stopCapture } from "../api/client";
 import { ChannelPanel } from "../components/ChannelPanel";
+import { LogicLanes } from "../components/LogicLanes";
 import { TimebasePanel } from "../components/TimebasePanel";
 import { TriggerPanel } from "../components/TriggerPanel";
 import { WaveformCanvas } from "../components/WaveformCanvas";
@@ -53,6 +54,7 @@ export function ScopePage() {
     <div className="scope-layout">
       <div className="display">
         <WaveformCanvas frame={frame} voltsPerDiv={voltsPerDiv} />
+        <LogicLanes frame={frame} />
         <div className="run-bar">
           <button type="button" className="primary" onClick={run} disabled={!canRun}>
             Run
