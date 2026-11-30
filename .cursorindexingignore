@@ -1,0 +1,14 @@
+# Excluded from Cursor's codebase index (still readable by the agent on demand).
+# Keeps semantic search fast and relevant.
+agent/.venv/
+.venv/
+web/node_modules/
+web/dist/
+agent/ui_dist/
+agent/build/
+agent/dist/
+**/__pycache__/
+*.egg-info/
+.superpowers/
+*.lock
+web/package-lock.json

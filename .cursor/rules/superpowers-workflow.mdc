@@ -1,0 +1,16 @@
+---
+description: Require Superpowers + software-engineering skills for Nanoscope work
+alwaysApply: true
+---
+
+# Superpowers + engineering skills
+
+Before exploring code or implementing a non-trivial task:
+
+1. Consider which skill under `.cursor/skills/superpowers/` or `.cursor/skills/software-engineering/` applies.
+2. **Read that skill’s `SKILL.md`** and follow it (do not rely on memory). Read only the matching skill(s), not the whole folder; if you already read it earlier in this chat, don't re-read it.
+3. Creative work → brainstorming first. Bugs → systematic-debugging first. Claiming done → verification-before-completion.
+
+**Skip the skills** for trivial requests: questions/explanations, typo or copy fixes, renames, single-line changes, formatting.
+
+Also follow root `AGENTS.md`.

@@ -4,26 +4,13 @@ import pytest
 
 from nanoscope_agent.backends.simulator import SimulatorBackend
 from nanoscope_agent.capture.session import CaptureSession
-from nanoscope_agent.models import CaptureConfig, ChannelConfig
+from nanoscope_agent.models import CaptureConfig
+
+from factories import capture
 
 
 def _config(sample_rate_hz: float = 1e6, capture_size: int = 64) -> CaptureConfig:
-    return CaptureConfig(
-        channels=[
-            ChannelConfig(
-                id="A",
-                kind="analog",
-                enabled=True,
-                range_v=5.0,
-                offset_v=0.0,
-                scale=1.0,
-                attenuation=1.0,
-            )
-        ],
-        sample_rate_hz=sample_rate_hz,
-        capture_size=capture_size,
-        trigger=None,
-    )
+    return capture(sample_rate_hz=sample_rate_hz, capture_size=capture_size)
 
 
 @pytest.mark.asyncio

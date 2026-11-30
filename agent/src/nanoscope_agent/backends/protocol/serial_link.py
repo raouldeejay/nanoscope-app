@@ -33,6 +33,8 @@ def list_candidate_ports() -> list[PortInfo]:
 class SerialLink:
     def __init__(self, port: serial.Serial) -> None:
         self._port = port
+        # Set when echo recovery issued a VM reset (registers cold afterward).
+        self.recovered_reset = False
 
     @classmethod
     def open_path(cls, path: str, baud: int = 1_000_000, timeout: float = 1.0) -> SerialLink:
@@ -51,13 +53,40 @@ class SerialLink:
         if self._port and self._port.is_open:
             self._port.close()
 
-    def drain(self) -> bytes:
+    def flush_pending(self) -> bytes:
+        """Read whatever is waiting now; no settle sleep (hot path)."""
         waiting = self._port.in_waiting
-        return self._port.read(waiting) if waiting else b""
+        if not waiting:
+            return b""
+        return self._port.read(waiting)
+
+    def drain(self, settle_s: float = 0.05) -> bytes:
+        """Read and discard pending input, waiting briefly for FTDI lag.
+
+        Each call blocks at least `settle_s` when the buffer stays empty, so
+        keep settles short on the capture hot path (frame refresh rate).
+        """
+        import time
+
+        if settle_s <= 0:
+            return self.flush_pending()
+
+        buf = bytearray()
+        deadline = time.monotonic() + settle_s
+        while True:
+            waiting = self._port.in_waiting
+            if waiting:
+                buf.extend(self._port.read(waiting))
+                deadline = time.monotonic() + settle_s
+            elif time.monotonic() >= deadline:
+                break
+            else:
+                time.sleep(0.001)
+        return bytes(buf)
 
     def reset(self) -> None:
         """BitScope VM reset: send '!' and read until a trailing '!'."""
-        self.drain()
+        self.drain(settle_s=0.02)
         self.write(b"!")
         buf = bytearray()
         # Allow a couple of seconds of junk before the final ack.
@@ -66,7 +95,7 @@ class SerialLink:
             if chunk:
                 buf.extend(chunk)
                 if buf.endswith(b"!"):
-                    self.drain()
+                    self.drain(settle_s=0.02)
                     return
         raise TimeoutError("timeout waiting for BitScope reset ack '!'")
 
@@ -75,18 +104,48 @@ class SerialLink:
         self._port.flush()
 
     def read_exact(self, n: int) -> bytes:
-        data = self._port.read(n)
-        if len(data) != n:
-            raise TimeoutError(f"expected {n} bytes, got {len(data)}")
-        return data
+        """Read exactly `n` bytes, reassembling pyserial partial reads.
 
-    def transact(self, cmd: bytes) -> bytes:
-        """Write command bytes and read the echo (same length)."""
+        With a port timeout, ``Serial.read(n)`` may return early with fewer
+        bytes (large ADC dumps). Keep reading until full or a silent timeout.
+        """
+        if n <= 0:
+            return b""
+        buf = bytearray()
+        while len(buf) < n:
+            chunk = self._port.read(n - len(buf))
+            if not chunk:
+                raise TimeoutError(f"expected {n} bytes, got {len(buf)}")
+            buf.extend(chunk)
+        return bytes(buf)
+
+    def transact(self, cmd: bytes, *, recover: bool = True) -> bytes:
+        """Write command bytes and read the echo (same length).
+
+        On mismatch (usually leftover dump bytes after a desync), drain + VM
+        reset once and retry so continuous capture can recover.
+        """
         self.write(cmd)
         echo = self.read_exact(len(cmd))
-        if echo != cmd:
+        if echo == cmd:
+            return echo
+        if not recover:
             raise RuntimeError(f"echo mismatch: sent {cmd!r} got {echo!r}")
-        return echo
+        # Desync: leftover ADC dump / dual opener noise. Resync the VM.
+        self.drain(settle_s=0.08)
+        try:
+            self.reset()
+        except Exception:
+            self.drain(settle_s=0.08)
+        self.recovered_reset = True
+        self.write(cmd)
+        echo2 = self.read_exact(len(cmd))
+        if echo2 != cmd:
+            raise RuntimeError(
+                f"echo mismatch: sent {cmd!r} got {echo!r} "
+                f"(retry after reset got {echo2!r})"
+            )
+        return echo2
 
     def read_until_cr(self, max_bytes: int = 256) -> bytes:
         buf = bytearray()

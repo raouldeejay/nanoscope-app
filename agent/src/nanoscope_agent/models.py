@@ -70,8 +70,9 @@ class OpenDeviceRequest(BaseModel):
 
 class HealthResponse(BaseModel):
     ok: bool = True
+    app_mode: bool = False
 
 
-MAX_CAPTURE_SIZE = 12000
+MAX_CAPTURE_SIZE = 12 * 1024  # BS10 single-buffer SRAM
 MIN_CAPTURE_SIZE = 1
 MIN_SAMPLE_RATE_HZ = 1.0

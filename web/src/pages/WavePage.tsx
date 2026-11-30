@@ -5,6 +5,11 @@ import { useInstrumentStore } from "../state/instrumentStore";
 export function WavePage() {
   const frame = useInstrumentStore((s) => s.frame);
   const voltsPerDiv = useInstrumentStore((s) => s.voltsPerDiv);
+  const voltsOffset = useInstrumentStore((s) => s.voltsOffset);
+  const secondsPerDiv = useInstrumentStore((s) => s.secondsPerDiv);
+  const waveformSmooth = useInstrumentStore((s) => s.waveformSmooth);
+  const waveformSmoothWindow = useInstrumentStore((s) => s.waveformSmoothWindow);
+  const cursors = useInstrumentStore((s) => s.cursors);
   const gen = useInstrumentStore((s) => s.generator);
 
   // Preview: synthetic sine when no live frame (generator-only view).
@@ -30,7 +35,15 @@ export function WavePage() {
   return (
     <div className="scope-layout">
       <div className="display">
-        <WaveformCanvas frame={preview} voltsPerDiv={voltsPerDiv} />
+        <WaveformCanvas
+          frame={preview}
+          voltsPerDiv={voltsPerDiv}
+          voltsOffset={voltsOffset}
+          secondsPerDiv={secondsPerDiv}
+          waveformSmooth={waveformSmooth}
+          waveformSmoothWindow={waveformSmoothWindow}
+          cursors={cursors}
+        />
         <p className="muted">
           Preview of programmed waveform. On hardware, loop WavePort to CH-A and use Scope to
           verify (protocol generator mapping still pending).

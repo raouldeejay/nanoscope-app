@@ -23,7 +23,7 @@ async def test_simulator_clamps_capture_size():
             trigger=None,
         )
     )
-    assert applied.capture_size == 12000
+    assert applied.capture_size == 12288
 
 
 async def test_simulator_frame_shape():

@@ -47,3 +47,20 @@ def test_open_error_wraps_other_failures():
     ):
         with pytest.raises(DeviceOpenError):
             SerialLink.open_path("/dev/cu.missing")
+
+
+def test_read_exact_assembles_partial_chunks():
+    """pyserial read(n) may return early on timeout; large dumps need a loop."""
+    port = MagicMock()
+    port.read.side_effect = [b"abc", b"defg", b"h"]
+    link = SerialLink(port)
+    assert link.read_exact(8) == b"abcdefgh"
+    assert port.read.call_count == 3
+
+
+def test_read_exact_timeout_reports_bytes_so_far():
+    port = MagicMock()
+    port.read.side_effect = [b"xx", b""]
+    link = SerialLink(port)
+    with pytest.raises(TimeoutError, match="expected 10 bytes, got 2"):
+        link.read_exact(10)

@@ -16,6 +16,7 @@ class CaptureSession:
     def __init__(self, backend: DeviceBackend) -> None:
         self._backend = backend
         self._state: Literal["idle", "running", "error"] = "idle"
+        self._mode: Literal["frame", "stream"] = "frame"
         self._task: asyncio.Task | None = None
         self._subscribers: list[asyncio.Queue[Frame | None]] = []
         self._lock = asyncio.Lock()
@@ -24,6 +25,10 @@ class CaptureSession:
     @property
     def state(self) -> Literal["idle", "running", "error"]:
         return self._state
+
+    @property
+    def mode(self) -> Literal["frame", "stream"]:
+        return self._mode
 
     @property
     def error(self) -> str | None:
@@ -50,12 +55,18 @@ class CaptureSession:
             )
         return applied, warnings
 
-    async def start(self, config: CaptureConfig) -> tuple[CaptureConfig, list[str]]:
+    async def start(
+        self,
+        config: CaptureConfig,
+        *,
+        mode: Literal["frame", "stream"] = "frame",
+    ) -> tuple[CaptureConfig, list[str]]:
         async with self._lock:
             if self._state == "running":
                 await self._stop_unlocked()
             applied, warnings = await self._configure(config)
             self._error = None
+            self._mode = mode
             self._state = "running"
             self._task = asyncio.create_task(self._run_loop())
             return applied, warnings
@@ -84,6 +95,7 @@ class CaptureSession:
                 pass
             self._task = None
         self._state = "idle"
+        self._mode = "frame"
         await self._publish(None)
 
     async def subscribe(self) -> AsyncIterator[Frame]:
@@ -116,6 +128,8 @@ class CaptureSession:
                 self._subscribers.remove(queue)
 
     async def _run_loop(self) -> None:
+        # No artificial FPS cap — refresh is limited by USB dump / sim cost only.
+        # UI coalesces to display refresh; Stream uses a smaller Size for cadence.
         try:
             while True:
                 frame = await self._backend.capture_frame()

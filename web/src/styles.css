@@ -107,7 +107,8 @@ body {
 
 .instrument-tabs button,
 .conn-actions button,
-.run-bar button {
+.run-bar button,
+.panel button {
   font-family: var(--font-mono);
   background: transparent;
   color: var(--ink);
@@ -117,9 +118,32 @@ body {
 }
 
 .instrument-tabs button.active,
-.run-bar button.primary {
+.run-bar button.primary,
+.panel button.primary {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.panel button.record-active {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.panel .mode-toggle {
+  gap: 0.35rem;
+}
+
+.panel .hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.panel .path {
+  font-size: 0.7rem;
+  word-break: break-all;
+  color: var(--ink);
 }
 
 button:disabled {
@@ -151,6 +175,8 @@ main {
   min-height: 220px;
   border: 1px solid var(--line);
   background: #0b1210;
+  touch-action: none;
+  cursor: crosshair;
 }
 
 .logic-canvas {
@@ -208,6 +234,16 @@ main {
   font-weight: 600;
 }
 
+.panel h3.panel-sub {
+  margin-top: 0.85rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .panel .row {
   display: flex;
   justify-content: space-between;
@@ -225,6 +261,35 @@ main {
   border: 1px solid var(--line);
   padding: 0.25rem 0.35rem;
   font-family: var(--font-mono);
+}
+
+.slider-field input[type="range"] {
+  flex: 1;
+  min-width: 4rem;
+}
+
+.slider-field input[type="number"] {
+  width: 5.5rem;
+}
+
+.vdiv-actions {
+  justify-content: flex-start;
+  gap: 0.35rem;
+}
+
+.vdiv-actions button {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  padding: 0.2rem 0.55rem;
+  background: #07110e;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.vdiv-actions button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .ch-A {

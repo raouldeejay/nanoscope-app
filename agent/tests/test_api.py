@@ -7,7 +7,7 @@ def test_health_ok():
     client = TestClient(create_app())
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"ok": True}
+    assert response.json() == {"ok": True, "app_mode": False}
 
 
 def test_device_open_simulator():
@@ -51,6 +51,7 @@ def test_capture_start_stop_status():
     assert body["state"] == "running"
     status = client.get("/capture/status")
     assert status.json()["state"] == "running"
+    assert status.json()["mode"] == "frame"
     stop = client.post("/capture/stop")
     assert stop.status_code == 200
     assert stop.json()["state"] == "idle"

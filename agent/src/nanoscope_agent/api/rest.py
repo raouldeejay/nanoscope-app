@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
@@ -23,6 +25,20 @@ def _state(request: Request):
     return request.app.state
 
 
+async def _teardown_device(state) -> None:
+    """Stop recorder + capture and release the backend (open/close share this)."""
+    recorder = getattr(state, "recorder", None)
+    if recorder is not None and getattr(recorder, "recording", False):
+        await recorder.stop()
+    if state.session is not None and state.session.state == "running":
+        await state.session.stop()
+    if state.backend is not None:
+        await state.backend.close()
+        state.backend = None
+        state.session = None
+        state.generator = None
+
+
 class CaptureStartResponse(BaseModel):
     state: str
     applied: CaptureConfig
@@ -31,6 +47,21 @@ class CaptureStartResponse(BaseModel):
 
 class CaptureStatusResponse(BaseModel):
     state: str
+    error: str | None = None
+    mode: str = "frame"
+
+
+class RecordStartRequest(BaseModel):
+    path: str | None = None
+
+
+class RecordStatusResponse(BaseModel):
+    recording: bool
+    path: str | None = None
+    frames: int = 0
+    bytes: int = 0
+    started_at: float | None = None
+    stopped_at: float | None = None
     error: str | None = None
 
 
@@ -48,8 +79,10 @@ class GeneratorResponse(BaseModel):
 
 
 @router.get("/health", response_model=HealthResponse)
-async def health() -> HealthResponse:
-    return HealthResponse(ok=True)
+async def health(request: Request) -> HealthResponse:
+    presence = getattr(_state(request), "ui_presence", None)
+    app_mode = bool(getattr(presence, "app_mode", False))
+    return HealthResponse(ok=True, app_mode=app_mode)
 
 
 @router.get("/device", response_model=DeviceStatus)
@@ -63,13 +96,7 @@ async def device_status(request: Request) -> DeviceStatus:
 @router.post("/device/open", response_model=DeviceInfo)
 async def device_open(body: OpenDeviceRequest, request: Request) -> DeviceInfo:
     state = _state(request)
-    if state.session is not None and state.session.state == "running":
-        await state.session.stop()
-    if state.backend is not None:
-        await state.backend.close()
-        state.backend = None
-        state.session = None
-        state.generator = None
+    await _teardown_device(state)
 
     if body.backend == "simulator":
         backend = SimulatorBackend()
@@ -101,14 +128,7 @@ async def device_open(body: OpenDeviceRequest, request: Request) -> DeviceInfo:
 
 @router.post("/device/close", response_model=DeviceStatus)
 async def device_close(request: Request) -> DeviceStatus:
-    state = _state(request)
-    if state.session is not None and state.session.state == "running":
-        await state.session.stop()
-    if state.backend is not None:
-        await state.backend.close()
-        state.backend = None
-        state.session = None
-        state.generator = None
+    await _teardown_device(_state(request))
     return DeviceStatus(connected=False)
 
 
@@ -122,7 +142,28 @@ def _require_session(request: Request) -> CaptureSession:
 @router.post("/capture/start", response_model=CaptureStartResponse)
 async def capture_start(config: CaptureConfig, request: Request) -> CaptureStartResponse:
     session = _require_session(request)
-    applied, warnings = await session.start(config)
+    applied, warnings = await session.start(config, mode="frame")
+    return CaptureStartResponse(state=session.state, applied=applied, warnings=warnings)
+
+
+@router.post("/capture/stream/start", response_model=CaptureStartResponse)
+async def capture_stream_start(config: CaptureConfig, request: Request) -> CaptureStartResponse:
+    """Soft stream: same capture loop as Run, marked mode=stream for the UI.
+
+    Prefers a small Size so dump+JSON stay fast (display FPS). Use Frame mode
+    when you want the full buffer / Max Size fidelity.
+    """
+    session = _require_session(request)
+    stream_cfg = config
+    if config.capture_size > 256:
+        stream_cfg = config.model_copy(update={"capture_size": 256})
+    applied, warnings = await session.start(stream_cfg, mode="stream")
+    if config.capture_size != applied.capture_size:
+        warnings = [
+            *warnings,
+            f"stream capture_size using {applied.capture_size} for refresh rate "
+            f"(requested {config.capture_size}; use Frame for full Size)",
+        ]
     return CaptureStartResponse(state=session.state, applied=applied, warnings=warnings)
 
 
@@ -130,7 +171,7 @@ async def capture_start(config: CaptureConfig, request: Request) -> CaptureStart
 async def capture_stop(request: Request) -> CaptureStatusResponse:
     session = _require_session(request)
     await session.stop()
-    return CaptureStatusResponse(state=session.state, error=session.error)
+    return CaptureStatusResponse(state=session.state, error=session.error, mode=session.mode)
 
 
 @router.post("/capture/single", response_model=CaptureSingleResponse)
@@ -145,7 +186,33 @@ async def capture_single(config: CaptureConfig, request: Request) -> CaptureSing
 @router.get("/capture/status", response_model=CaptureStatusResponse)
 async def capture_status(request: Request) -> CaptureStatusResponse:
     session = _require_session(request)
-    return CaptureStatusResponse(state=session.state, error=session.error)
+    return CaptureStatusResponse(state=session.state, error=session.error, mode=session.mode)
+
+
+@router.post("/capture/record/start", response_model=RecordStatusResponse)
+async def record_start(
+    request: Request,
+    body: RecordStartRequest | None = None,
+) -> RecordStatusResponse:
+    session = _require_session(request)
+    recorder = _state(request).recorder
+    path = Path(body.path).expanduser() if body and body.path else None
+    status = await recorder.start(session, path)
+    return RecordStatusResponse(**status.as_dict())
+
+
+@router.post("/capture/record/stop", response_model=RecordStatusResponse)
+async def record_stop(request: Request) -> RecordStatusResponse:
+    recorder = _state(request).recorder
+    status = await recorder.stop()
+    return RecordStatusResponse(**status.as_dict())
+
+
+@router.get("/capture/record/status", response_model=RecordStatusResponse)
+async def record_status(request: Request) -> RecordStatusResponse:
+    recorder = _state(request).recorder
+    status = recorder.status()
+    return RecordStatusResponse(**status.as_dict())
 
 
 @router.post("/generator", response_model=GeneratorResponse)

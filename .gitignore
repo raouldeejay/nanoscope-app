@@ -8,6 +8,7 @@ agent/dist/
 agent/**/*.egg-info/
 web/node_modules/
 web/dist/
+agent/ui_dist/
 *.tsbuildinfo
 .DS_Store
 # Lockfiles ARE committed (uv.lock, package-lock.json) for portability.

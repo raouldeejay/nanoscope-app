@@ -1,62 +1,115 @@
 # Nanoscope
 
-Modern web UI + host agent for the BitScope Nano (BS10).
+Modern Scope / Logic / Wave UI for the **BitScope Nano (BS10)**, with a host agent that talks USB (or a built-in simulator).
 
-## What “library” means here
+The agent binds to **`127.0.0.1` only** by default. USB stays on the host that runs the agent. Nothing is installed into system Python or global Node — only `agent/.venv` and `web/node_modules`.
 
-| Piece | In this repo? | Notes |
-|-------|---------------|--------|
-| **nanoscope-agent** | Yes — installable Python package (`agent/`) | Protocol driver + FastAPI. Uses **PyPI** deps only (`fastapi`, `pyserial`, …). |
-| **nanoscope-web** | Yes — npm package (`web/`) | React UI. Locked via `package-lock.json`. |
-| **BitLib (vendor)** | **Not required** | Old BitScope C library. Missing/unreliable on modern macOS. Optional later on Linux only. |
-| **Host system Python/Node** | Untouched | Everything installs into `agent/.venv` and `web/node_modules`. |
+---
 
-USB risk stays on the host that runs the agent (needs the FTDI device). The agent listens on **`127.0.0.1` only** by default. Docker is used for the **UI image**, not for USB.
+## Prerequisites
 
-## Portable bootstrap
+| Tool | Version | Notes |
+|------|---------|--------|
+| [uv](https://docs.astral.sh/uv/) | recent | Preferred for the agent. Without it, bootstrap falls back to `python3 -m venv` + pip. |
+| Python | 3.11+ | Used by uv / venv inside `agent/`. |
+| Node.js | 20+ | For the web UI (`npm`). |
+| Browser | any modern | Chrome / Safari / Firefox. |
+
+**Hardware (optional):** BitScope Nano with FT245R enumerated (macOS: `/dev/cu.usbserial-*`; Linux: `/dev/ttyUSB*`). Close other BitScope software first or open will return HTTP 409 (busy).
+
+Analog Scope uses **channel A (CHA BNC)** only by default. A floating input shows a flat mid-scale line (~3 V); connect the probe ground and tip to a real signal on CHA. Logic channels are off until enabled. Hardware Wave → CHA loopback is not wired in the agent yet (simulator Wave works).
+
+---
+
+## Install
+
+From the repo root:
 
 ```bash
 ./scripts/bootstrap.sh
 ```
 
-Or manually:
+That syncs the agent (`uv sync --extra dev --no-editable`), runs agent tests, installs the UI (`npm ci`), and runs UI tests.
+
+**Manual install** (same result):
 
 ```bash
-# Agent — reproducible lockfile (uv.lock committed)
+# Agent
 cd agent
 uv sync --extra dev --no-editable
-uv run pytest
-uv run nanoscope-agent          # http://127.0.0.1:8787
 
 # UI
 cd ../web
 npm ci
-npm run dev                     # http://127.0.0.1:5173
 ```
 
-In the UI: **Simulator** for demo, or **Nano USB** when the FT245R is plugged in.
+On cloud-synced paths (e.g. iCloud), keep `--no-editable` so the package installs as a wheel into the venv.
 
-## Platform notes
+---
 
-| Platform | Status |
-|----------|--------|
-| **macOS Intel** | Primary. Verified protocol identify + analog capture on FT245R (`/dev/cu.usbserial-*`). |
-| **Linux Debian / Raspberry Pi** | Same agent + browser. Install via `uv sync` / `npm ci`. FTDI appears as `/dev/ttyUSB*`. |
-| **Pi Zero W (armhf)** | Supported by design (native agent, prebuilt UI, optional remote browser). Not a v1 must-pass. No Docker on-device. |
-| **Windows / WSL** | Last. Prefer WSL2 with USB/IP or native Python + browser. Docs only for v1. |
+## Usage
 
-## Hardware (protocol backend)
+### App mode (one command)
 
-1. Close other BitScope apps (busy port → HTTP 409).
-2. Prefer a working USB path (hubs can fail to enumerate; FT245R must show in System Report).
-3. Spike:
+After bootstrap, from the repo root:
+
+```bash
+./scripts/run-app.sh          # macOS / Linux / Pi
+# scripts\run-app.bat         # Windows
+```
+
+This builds the UI if needed, starts the agent with `--app --serve-ui`, and opens the browser at **http://127.0.0.1:8787/**. Closing the browser tab shuts down the agent. Use `./scripts/run-app.sh --rebuild` to force a UI rebuild. Add `--allow-lan` to bind `0.0.0.0` (e.g. Pi agent + laptop browser).
+
+Frozen single-file installers (dmg / deb / zip) are planned next; this path is the portable foundation.
+
+### Dev mode (two processes)
+
+For UI hot-reload you need **two processes**: the agent (API + USB) and Vite (proxies API/WebSocket).
+
+#### 1. Start the agent
+
+```bash
+cd agent
+uv run nanoscope-agent
+```
+
+Listens at **http://127.0.0.1:8787** (`/health` should return `{"ok":true,"app_mode":false}`). Dev mode keeps the agent up after browser refresh.
+
+#### 2. Start the UI
+
+In a second terminal:
+
+```bash
+cd web
+npm run dev
+```
+
+Open **http://127.0.0.1:5173**.
+
+#### 3. Connect in the browser
+
+| Button | When to use |
+|--------|-------------|
+| **Simulator** | No hardware — demo waveforms and the Wave generator. |
+| **Nano USB** | Real BS10 plugged in (FT245R visible to the OS). |
+| **Disconnect** | Stops capture and closes the device/port. |
+
+Then open **Scope**, **Logic**, or **Wave**:
+
+- **Scope** — analog (and mixed) display, timebase, cursors, compact generator.
+- **Logic** — digital lanes.
+- **Wave** — waveform generator panel (full concurrent gen on simulator; hardware gen not mapped yet → `supported: false` when enabled, capture still works).
+
+**Run** starts continuous capture; **Stop** ends it. Use **Frame | Stream** for classic Run vs soft-stream (smaller Size for live cadence). **Record** appends every published frame to a host JSONL file under `~/Documents/nanoscope-recordings/` (independent of Frame/Stream; keeps capture alive if the browser tab closes while recording). Refreshing the browser while capturing disconnects the WebSocket and stops capture unless Record is active (v1).
+
+### Quick hardware check (no UI)
 
 ```bash
 cd agent
 uv run nanoscope-spike
 ```
 
-API:
+Or via API after the agent is running:
 
 ```bash
 curl -X POST http://127.0.0.1:8787/device/open \
@@ -64,18 +117,36 @@ curl -X POST http://127.0.0.1:8787/device/open \
   -d '{"backend":"protocol"}'
 ```
 
-### Behaviour notes
+Use `"backend":"simulator"` for a dry run without USB.
 
-- Unplug mid-capture → agent capture errors; UI shows error / reconnect.
-- Busy serial port → clear busy error on open.
-- Browser refresh while capturing → last WebSocket disconnect stops capture (v1).
-- Wave generator: fully concurrent on **simulator**; protocol hardware mapping still reports `supported: false` when enabling (Scope/Logic keep working).
+---
 
-## Docker (UI only)
+## Platform notes
+
+| Platform | Status |
+|----------|--------|
+| **macOS Intel** | Primary. Protocol identify + analog capture verified on FT245R. |
+| **Linux Debian / Raspberry Pi** | Same agent + browser. FTDI as `/dev/ttyUSB*`. |
+| **Pi Zero W (armhf)** | Supported by design; not a v1 must-pass. No Docker on-device. |
+| **Windows / WSL** | Later. Prefer WSL2 + USB/IP or native Python + browser. |
+
+**BitLib** (vendor C library) is **not required**. The agent uses the open protocol over serial.
+
+---
+
+## Docker (static UI only)
 
 ```bash
 docker compose up --build
-# static UI on :8080 — agent still runs on the host for USB
 ```
 
-Compose serves static files only (no API/WebSocket proxy). For a working UI against the agent, use Vite (`npm run dev` in `web/`) which proxies `/device`, `/capture`, `/generator`, and `/ws` to `http://127.0.0.1:8787`.
+Serves the built UI on **:8080** only — **no** API/WebSocket proxy. For a working setup against USB, run the host agent + `npm run dev` as above (Vite proxies `/device`, `/capture`, `/generator`, and `/ws` to `http://127.0.0.1:8787`).
+
+---
+
+## Behaviour notes
+
+- Unplug mid-capture → agent capture errors; UI shows error (reconnect via **Nano USB** / **Simulator**).
+- Busy serial port → clear busy error on open (HTTP 409).
+- Invalid sample rate / buffer size → agent clamps and returns `warnings`.
+- Wave generator concurrent with Scope capture on **simulator**; protocol hardware mapping still reports unsupported when enabling.

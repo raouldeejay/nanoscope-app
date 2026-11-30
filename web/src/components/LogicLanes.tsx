@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Frame } from "../api/types";
+import { CANVAS_BG, setupHiDpiCanvas } from "../canvasSetup";
+import { viewTimeWindow, xOfSampleTime } from "../displayTimeScale";
 
 const COLORS = [
   "#ffffff",
@@ -14,25 +16,21 @@ const COLORS = [
 
 interface Props {
   frame: Frame | null;
+  secondsPerDiv: number;
+  viewStartIndex?: number | null;
 }
 
-export function LogicLanes({ frame }: Props) {
+export function LogicLanes({ frame, secondsPerDiv, viewStartIndex = null }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const setup = setupHiDpiCanvas(canvas);
+    if (!setup) return;
+    const { ctx, w, h } = setup;
 
-    const dpr = window.devicePixelRatio || 1;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    canvas.width = Math.max(1, Math.floor(w * dpr));
-    canvas.height = Math.max(1, Math.floor(h * dpr));
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    ctx.fillStyle = "#0b1210";
+    ctx.fillStyle = CANVAS_BG;
     ctx.fillRect(0, 0, w, h);
 
     const logic = frame?.channels.filter((c) => c.kind === "logic") ?? [];
@@ -42,6 +40,18 @@ export function LogicLanes({ frame }: Props) {
       ctx.fillText("No logic channels enabled", 12, 24);
       return;
     }
+
+    const n = logic[0]?.samples.length ?? 2;
+    const dt = frame?.dt ?? 1e-6;
+    const win = viewTimeWindow(
+      n,
+      dt,
+      secondsPerDiv,
+      10,
+      viewStartIndex == null ? undefined : viewStartIndex,
+    );
+    const x0 = 40;
+    const plotW = w - 48;
 
     const laneH = h / logic.length;
     logic.forEach((ch, idx) => {
@@ -57,23 +67,26 @@ export function LogicLanes({ frame }: Props) {
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      let prev = samples[0] ? 1 : 0;
-      ctx.moveTo(40, prev ? y1 : y0);
-      for (let i = 0; i < samples.length; i++) {
-        const x = 40 + (i / Math.max(1, samples.length - 1)) * (w - 48);
+      const iStart = Math.max(win.start, 0);
+      const iEnd = Math.min(win.end, samples.length - 1);
+      let prev = samples[iStart] ? 1 : 0;
+      const xAt = (i: number) => x0 + xOfSampleTime(i, dt, win.tStart, win.tSpan, plotW);
+      ctx.moveTo(xAt(iStart), prev ? y1 : y0);
+      for (let i = iStart; i <= iEnd; i++) {
+        const x = xAt(i);
         const level = samples[i] ? 1 : 0;
         const y = level ? y1 : y0;
         if (level !== prev) {
           ctx.lineTo(x, prev ? y1 : y0);
           ctx.lineTo(x, y);
           prev = level;
-        } else if (i === samples.length - 1) {
+        } else if (i === iEnd) {
           ctx.lineTo(x, y);
         }
       }
       ctx.stroke();
     });
-  }, [frame]);
+  }, [frame, secondsPerDiv, viewStartIndex]);
 
   return <canvas ref={ref} className="logic-canvas" aria-label="Logic lanes" />;
 }
