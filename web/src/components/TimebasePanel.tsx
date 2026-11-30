@@ -16,6 +16,7 @@ import {
   secondsPerDivFromSize,
   sizeFromSecondsPerDiv,
 } from "../displayTimeScale";
+import { formatAcquireWindow } from "../hooks/captureReapply";
 import { getStore, patchStore, useInstrumentStore } from "../state/instrumentStore";
 import {
   SMOOTH_WINDOWS,
@@ -29,6 +30,7 @@ import { SliderField } from "./SliderField";
 export function TimebasePanel() {
   const rate = useInstrumentStore((s) => s.capture.sample_rate_hz);
   const size = useInstrumentStore((s) => s.capture.capture_size);
+  const captureMode = useInstrumentStore((s) => s.captureMode);
   const vdiv = useInstrumentStore((s) => s.voltsPerDiv);
   const voff = useInstrumentStore((s) => s.voltsOffset);
   const sdiv = useInstrumentStore((s) => s.secondsPerDiv);
@@ -137,14 +139,19 @@ export function TimebasePanel() {
     <section className="panel">
       <h3>Timebase</h3>
       <p className="muted" style={{ margin: "0 0 0.5rem", fontSize: "0.72rem", lineHeight: 1.35 }}>
-        <strong>Size</strong> = samples captured from the device. <strong>s/div</strong> = display
-        zoom into that buffer. Use <em>Fit</em> to show the whole capture, or <em>Match Size</em>{" "}
-        once to size the buffer for the current s/div. Live link is off by default.
+        <strong>Size</strong> = samples captured from the device (changes re-arm Run).{" "}
+        <strong>s/div</strong> = display zoom into that buffer — same time/div can look identical
+        until you <em>Fit</em> or zoom. <em>Match Size</em> once aligns buffer length to the
+        current s/div. Live link is off by default.
       </p>
       <label className="row">
         Rate (Hz)
         <NumberDraftField value={rate} min={1} step={1} onCommit={setRate} />
       </label>
+      <p className="hint" style={{ margin: "0 0 0.45rem" }}>
+        Nano soft path: 1&nbsp;MHz is exact (40&nbsp;MHz÷40). Practical max ≈5&nbsp;MS/s on CHA;
+        higher requests clamp. Stream dumps are USB-bound, not continuous ADC streaming.
+      </p>
       <label className="row">
         Size
         <NumberDraftField
@@ -156,7 +163,10 @@ export function TimebasePanel() {
           title="Hardware capture length in samples"
         />
       </label>
-
+      <p className="hint" style={{ margin: "0 0 0.55rem" }} title="Acquire window = Size / Rate">
+        {formatAcquireWindow(size, rate)}
+        {captureMode === "stream" && size > 256 ? " · Stream caps Size at 256" : ""}
+      </p>
       <label className="row slider-field">
         <span>s/div</span>
         <input

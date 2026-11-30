@@ -227,6 +227,18 @@ class ProtocolBackend:
         self._trace_armed = False
         self._dump_armed = False
 
+    async def recover_capture(self) -> None:
+        """Drain/resync after a soft-stream timeout so the next frame can re-arm."""
+        if self._link is None:
+            return
+        try:
+            self._link.drain(settle_s=0.02)
+            self._link.flush_pending()
+        except Exception:
+            pass
+        self._trace_armed = False
+        self._dump_armed = False
+
     async def configure(self, config: CaptureConfig) -> CaptureConfig:
         if not self._open or self._link is None:
             raise RuntimeError("device not open")

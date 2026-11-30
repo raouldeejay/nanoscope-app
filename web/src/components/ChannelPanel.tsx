@@ -19,7 +19,8 @@ export function ChannelPanel() {
     <section className="panel">
       <h3>Channels</h3>
       <p className="muted" style={{ margin: "0 0 0.45rem", fontSize: "0.72rem" }}>
-        While Run is active, enabling a probe restarts capture so it appears on the next frames.
+        While Run is active, enabling a probe re-arms capture (A+B uses chop; A+logic uses the
+        6&nbsp;KiB dual buffer). Expect a short pause before the next frames.
       </p>
       {channels.map((ch) => (
         <label key={ch.id} className="row">

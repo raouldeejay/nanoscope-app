@@ -127,17 +127,42 @@ class CaptureSession:
             if queue in self._subscribers:
                 self._subscribers.remove(queue)
 
+    @staticmethod
+    def _transient_capture_error(exc: BaseException) -> bool:
+        if isinstance(exc, (TimeoutError, ConnectionError)):
+            return True
+        msg = str(exc).lower()
+        return (
+            "timeout" in msg
+            or "vm reset" in msg
+            or ("expected" in msg and "bytes" in msg)
+        )
+
     async def _run_loop(self) -> None:
         # No artificial FPS cap — refresh is limited by USB dump / sim cost only.
         # UI coalesces to display refresh; Stream uses a smaller Size for cadence.
+        transient_streak = 0
         try:
             while True:
-                frame = await self._backend.capture_frame()
+                try:
+                    frame = await self._backend.capture_frame()
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    if self._transient_capture_error(exc) and transient_streak < 5:
+                        transient_streak += 1
+                        recover = getattr(self._backend, "recover_capture", None)
+                        if recover is not None:
+                            await recover()
+                        await asyncio.sleep(0.05 * transient_streak)
+                        continue
+                    self._state = "error"
+                    self._error = str(exc)
+                    await self._publish(None)
+                    return
+                transient_streak = 0
+                self._error = None
                 await self._publish(frame)
                 await asyncio.sleep(0)
         except asyncio.CancelledError:
             raise
-        except Exception as exc:
-            self._state = "error"
-            self._error = str(exc)
-            await self._publish(None)
